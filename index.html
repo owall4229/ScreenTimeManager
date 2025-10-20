@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>ScreenTime Tracker</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="icon-192.png" />
+  <style>
+    body {
+      font-family: sans-serif;
+      text-align: center;
+      padding: 2em;
+      background: #111;
+      color: #fff;
+    }
+    .timer {
+      font-size: 2em;
+      margin: 1em 0;
+    }
+    .goal {
+      margin-top: 1em;
+    }
+    .celebrate {
+      animation: pulse 1s infinite;
+      color: gold;
+    }
+    @keyframes pulse {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.1); }
+      100% { transform: scale(1); }
+    }
+    .controls {
+      margin-top: 1em;
+    }
+    button, label {
+      margin: 0.5em;
+      font-size: 1em;
+      padding: 0.5em 1em;
+    }
+  </style>
+</head>
+<body>
+  <h1>ScreenTime Tracker</h1>
+  <div class="timer" id="timeDisplay">00:00:00</div>
+  <div class="goal" id="goalStatus"></div>
+
+  <div class="controls">
+    <label>
+      <input type="checkbox" id="trackActiveOnly" />
+      Track only active tab
+    </label>
+    <button onclick="resetDay()">Reset Day</button>
+    <button id="installBtn" style="display:none;">Install App</button>
+  </div>
+
+  <script>
+    const age = 25;
+    const goalPercent = 0.10;
+    const dailyLimit = 24 * goalPercent;
+
+    let totalTime = parseInt(localStorage.getItem("totalTime")) || 0;
+    let startTime = Date.now();
+    let trackActiveOnly = false;
+
+    const checkbox = document.getElementById("trackActiveOnly");
+    checkbox.checked = localStorage.getItem("trackActiveOnly") === "true";
+    checkbox.addEventListener("change", () => {
+      trackActiveOnly = checkbox.checked;
+      localStorage.setItem("trackActiveOnly", trackActiveOnly);
+    });
+    trackActiveOnly = checkbox.checked;
+
+    function updateTimer() {
+      const now = Date.now();
+      const elapsed = now - startTime;
+      startTime = now;
+
+      if (!trackActiveOnly || !document.hidden) {
+        totalTime += elapsed;
+        localStorage.setItem("totalTime", totalTime);
+      }
+
+      const seconds = Math.floor(totalTime / 1000);
+      const hrs = Math.floor(seconds / 3600);
+      const mins = Math.floor((seconds % 3600) / 60);
+      const secs = seconds % 60;
+
+      document.getElementById("timeDisplay").textContent =
+        `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+
+      const percentUsed = (seconds / 3600) / dailyLimit;
+      const goalText = percentUsed < 1
+        ? `✅ You're at ${(percentUsed * 100).toFixed(1)}% of your daily goal (${dailyLimit.toFixed(2)} hrs)`
+        : `⚠️ Over goal! You used ${(percentUsed * 100).toFixed(1)}% today`;
+
+      document.getElementById("goalStatus").textContent = goalText;
+      document.getElementById("goalStatus").classList.toggle("celebrate", percentUsed < 1 && seconds > 0);
+    }
+
+    setInterval(updateTimer, 1000);
+
+    function resetDay() {
+      totalTime = 0;
+      startTime = Date.now();
+      localStorage.setItem("totalTime", totalTime);
+    }
+
+    window.addEventListener("beforeunload", () => {
+      const now = Date.now();
+      const elapsed = now - startTime;
+      if (!trackActiveOnly || !document.hidden) {
+        totalTime += elapsed;
+        localStorage.setItem("totalTime", totalTime);
+      }
+    });
+
+    // PWA Install Button
+    let deferredPrompt;
+    const installBtn = document.getElementById("installBtn");
+
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      installBtn.style.display = "inline-block";
+    });
+
+    installBtn.addEventListener("click", () => {
+      if (deferredPrompt) {
+        deferredPrompt.prompt();
+        deferredPrompt.userChoice.then(() => {
+          deferredPrompt = null;
+          installBtn.style.display = "none";
+        });
+      }
+    });
+
+    // Register service worker
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('service-worker.js')
+        .then(() => console.log('Service Worker registered'));
+    }
+  </script>
+</body>
+</html>
